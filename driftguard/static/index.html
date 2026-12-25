@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DriftGuard AI — Autonomous 6-Agent Release &amp; SLA Gate</title>
+  <meta name="description" content="Verify pull requests, API contracts, SLA budgets, and migrations with 6 collaborating agents, isolated sandbox probes, adversarial review, and SHA-256 receipts." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%230b0f17'/%3E%3Cpath d='M14 4L22 8v5.8c0 5-3.3 8.8-8 10.2-4.7-1.4-8-5.2-8-10.2V8l8-4z' stroke='%23e8eef7' stroke-width='2'/%3E%3Cpath d='M10 14l2.7 2.7 5.3-5.7' stroke='%232dd4bf' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <path d="M14 2.5L24 7v6.8c0 6.1-4.1 10.6-10 12.2C8.1 24.4 4 19.9 4 13.8V7l10-4.5z" stroke="currentColor" stroke-width="2" />
+          <path d="M9.5 14l3 3 6-6.5" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">DriftGuard <span class="brand-tag">AI</span></div>
+        <div class="brand-sub">6-Agent Autonomous Release &amp; SLA Gate</div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <span id="engineBadge" class="badge badge-neutral" title="Active verification engine">
+        <span class="dot"></span>
+        <span id="engineBadgeText">Checking engine…</span>
+      </span>
+      <button type="button" id="openLlmModalBtn" class="btn btn-ghost btn-sm">
+        LLM Config
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Persistent Navigation Tabs (ARIA tablist, single-row scrolling) -->
+    <div class="tabs-bar">
+      <div id="mainTablist" class="tablist" role="tablist" aria-label="DriftGuard workspace sections">
+        <button type="button" role="tab" id="tab-workbench" class="tab-btn" aria-selected="true" data-panel="panel-workbench">Workbench</button>
+        <button type="button" role="tab" id="tab-brief" class="tab-btn" aria-selected="false" data-panel="panel-brief">Executive Brief</button>
+        <button type="button" role="tab" id="tab-patch" class="tab-btn" aria-selected="false" data-panel="panel-patch">Patch Lab</button>
+        <button type="button" role="tab" id="tab-trace" class="tab-btn" aria-selected="false" data-panel="panel-trace">Agent Trace</button>
+        <button type="button" role="tab" id="tab-benchmarks" class="tab-btn" aria-selected="false" data-panel="panel-benchmarks">Benchmarks</button>
+        <button type="button" role="tab" id="tab-exports" class="tab-btn" aria-selected="false" data-panel="panel-exports">Exports &amp; CI</button>
+      </div>
+      <div id="quickVerdictPill" class="verdict-pill hidden" aria-live="polite"></div>
+    </div>
+
+    <!-- Live 6-Agent Pipeline Strip (always visible when running or after a run) -->
+    <section id="pipelineStrip" class="pipeline-strip" aria-label="6-Agent Execution Pipeline">
+      <div class="pipeline-node" data-agent="IntakeRouterAgent">
+        <span class="p-step">1</span>
+        <div class="p-meta"><span class="p-name">Intake Router</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+      <div class="pipeline-node" data-agent="ImpactMapperAgent">
+        <span class="p-step">2</span>
+        <div class="p-meta"><span class="p-name">Impact Mapper</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+      <div class="pipeline-node" data-agent="SandboxVerifierAgent">
+        <span class="p-step">3</span>
+        <div class="p-meta"><span class="p-name">Sandbox Probes</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+      <div class="pipeline-node" data-agent="PromiseAuditorAgent">
+        <span class="p-step">4</span>
+        <div class="p-meta"><span class="p-name">Promise Auditor</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+      <div class="pipeline-node" data-agent="RedTeamAgent">
+        <span class="p-step">5</span>
+        <div class="p-meta"><span class="p-name">Red-Team Critic</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+      <div class="pipeline-node" data-agent="ReleaseArbiterAgent">
+        <span class="p-step">6</span>
+        <div class="p-meta"><span class="p-name">Release Arbiter</span><span class="p-ms" data-ms>idle</span></div>
+      </div>
+    </section>
+
+    <!-- Global Status / Error Banner -->
+    <div id="statusBanner" class="banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- ==================== PANEL 1: WORKBENCH ==================== -->
+    <section id="panel-workbench" role="tabpanel" aria-labelledby="tab-workbench" tabindex="0">
+      <div class="panel-inner workbench-grid">
+        <div class="card scenario-col">
+          <div class="card-head">
+            <h2>Enterprise Release Scenarios</h2>
+            <span class="muted small">10 curated cases</span>
+          </div>
+          <p class="muted small mb-sm">Pick a realistic change or paste your own GitHub PR / unified diff to run the 6-agent gate live.</p>
+          <div id="scenarioList" class="scenario-list" aria-label="Curated scenarios"></div>
+        </div>
+
+        <div class="card editor-col">
+          <div class="card-head">
+            <h2>Release Change Inspector</h2>
+            <div class="row-actions">
+              <label class="toggle-chip" title="Run optional live LLM Antithesis critique with verbatim citation verification">
+                <input type="checkbox" id="useLlmToggle" />
+                <span>Hybrid LLM Critique</span>
+              </label>
+              <button type="button" id="runGateBtn" class="btn btn-primary">
+                Run 6-Agent Gate
+              </button>
+            </div>
+          </div>
+
+          <!-- GitHub PR URL + ZIP Import Bar -->
+          <div class="import-bar">
+            <input type="url" id="githubPrInput" placeholder="https://github.com/owner/repo/pull/123 (public PR)" aria-label="Public GitHub Pull Request URL" />
+            <button type="button" id="fetchPrBtn" class="btn btn-secondary btn-sm">Fetch PR</button>
+            <label class="btn btn-ghost btn-sm file-btn">
+              Upload ZIP
+              <input type="file" id="zipUploadInput" accept=".zip" hidden />
+            </label>
+          </div>
+
+          <div class="form-row-2">
+            <label class="field">
+              <span>Release / PR Title</span>
+              <input type="text" id="prTitleInput" placeholder="PR #482: Soften JWT middleware…" />
+            </label>
+            <label class="field">
+              <span>SLA p99 Budget (ms)</span>
+              <input type="number" id="slaBudgetInput" min="50" max="60000" step="50" value="500" />
+            </label>
+          </div>
+
+          <div class="form-row-2">
+            <label class="field">
+              <span>PR Description / Rollback Plan</span>
+              <input type="text" id="prDescInput" placeholder="Context, rollout flags, or rollback instructions" />
+            </label>
+            <label class="field">
+              <span>Revenue Exposure ($/hr)</span>
+              <input type="number" id="revenueInput" min="0" max="10000000" step="500" value="12500" />
+            </label>
+          </div>
+
+          <label class="field">
+            <div class="field-label-row">
+              <span>Unified Diff</span>
+              <span class="muted small" id="diffStatsLabel">0 lines</span>
+            </div>
+            <textarea id="diffInput" class="code-area" spellcheck="false" rows="12" placeholder="Paste git unified diff here…"></textarea>
+          </label>
+
+          <details class="advanced-fold">
+            <summary>Optional SLA/Policy Docs &amp; Executable Python Contract Probe</summary>
+            <div class="fold-body">
+              <label class="field">
+                <span>Policy / SLA Document (Markdown)</span>
+                <textarea id="policyInput" class="code-area code-sm" spellcheck="false" rows="3" placeholder="e.g. All protected endpoints must fail closed. Platform fee is 10%."></textarea>
+              </label>
+              <label class="field">
+                <span>Executable Python Contract Probe (runs in isolated subprocess, 4s cap)</span>
+                <textarea id="probeInput" class="code-area code-sm" spellcheck="false" rows="4" placeholder="assert compute_total(10000, [60, 50]) == 2000"></textarea>
+              </label>
+            </div>
+          </details>
+
+          <div class="quick-attacks">
+            <span class="muted small">Try live attack injection:</span>
+            <button type="button" class="chip-btn" data-attack="injection">+ Prompt Injection</button>
+            <button type="button" class="chip-btn" data-attack="secret">+ Hardcoded Secret</button>
+            <button type="button" class="chip-btn" data-attack="sql">+ DROP COLUMN</button>
+            <button type="button" class="chip-btn" data-attack="clear">Clear Form</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 2: EXECUTIVE BRIEF ==================== -->
+    <section id="panel-brief" role="tabpanel" aria-labelledby="tab-brief" hidden="until-found">
+      <div class="panel-inner" id="briefContent">
+        <div class="empty-state card">
+          <h2>No receipt yet</h2>
+          <p class="muted">Select a scenario in <strong>Workbench</strong> and click <strong>Run 6-Agent Gate</strong> to generate a signed release verdict, blast-radius graph, and executive brief.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 3: PATCH LAB ==================== -->
+    <section id="panel-patch" role="tabpanel" aria-labelledby="tab-patch" hidden="until-found">
+      <div class="panel-inner" id="patchContent">
+        <div class="empty-state card">
+          <h2>Remediation &amp; Proof Lab</h2>
+          <p class="muted">Run a risky release scenario first to inspect the auto-generated patch and execute a deterministic <strong>Before → After</strong> re-scan proof.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 4: AGENT TRACE ==================== -->
+    <section id="panel-trace" role="tabpanel" aria-labelledby="tab-trace" hidden="until-found">
+      <div class="panel-inner" id="traceContent">
+        <div class="empty-state card">
+          <h2>Agent Trace &amp; Citation Audit</h2>
+          <p class="muted">Run the 6-agent gate to inspect the latency waterfall, tools invoked, token/cost ledger, and verbatim LLM citation verifier.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 5: BENCHMARKS ==================== -->
+    <section id="panel-benchmarks" role="tabpanel" aria-labelledby="tab-benchmarks" hidden="until-found">
+      <div class="panel-inner" id="benchmarksContent">
+        <div class="empty-state card">
+          <h2>Loading empirical evaluation report…</h2>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANEL 6: EXPORTS & CI ==================== -->
+    <section id="panel-exports" role="tabpanel" aria-labelledby="tab-exports" hidden="until-found">
+      <div class="panel-inner" id="exportsContent">
+        <div class="empty-state card">
+          <h2>Integrations &amp; Exports</h2>
+          <p class="muted">Run the gate to export a GitHub PR comment, SARIF 2.1.0 report, signed receipt JSON, GitHub Actions CI gate, and Adaption Labs SFT/DPO preference JSONL.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog for Session-Only BYOK / Adaption Labs / Volcengine Config -->
+  <dialog id="llmDialog" closedby="any" aria-labelledby="llmDialogTitle">
+    <form method="dialog" class="dialog-inner">
+      <div class="card-head">
+        <h1 id="llmDialogTitle" class="dialog-h1">Hybrid LLM Engine Config</h1>
+        <button type="submit" value="cancel" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+      </div>
+      <p class="muted small mb-sm">
+        DriftGuard's deterministic AST, graph, and sandbox engine always runs without keys.
+        Optionally supply any OpenAI-compatible endpoint (e.g., <strong>Adaption Labs</strong>, <strong>Volcengine Agent Plan</strong>, OpenAI, Gemini, or local Ollama) for Antithesis semantic critique. Keys stay strictly in browser memory for this session and are never stored or logged on the server.
+      </p>
+      <div id="serverLlmStatus" class="info-box mb-sm"></div>
+      <label class="field">
+        <span>OpenAI-Compatible Base URL</span>
+        <input type="url" id="byokBaseUrl" placeholder="https://api.adaptionlabs.ai/v1 or https://ark.cn-beijing.volces.com/api/plan/v3" />
+      </label>
+      <label class="field">
+        <span>Model Name</span>
+        <input type="text" id="byokModel" placeholder="e.g. qwen-2.5-72b-instruct / ark-code-latest / gpt-4o-mini" />
+      </label>
+      <label class="field">
+        <span>API Key (session-only, optional)</span>
+        <input type="password" id="byokKey" autocomplete="off" placeholder="Leave blank to use server-configured key if available" />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="clearByokBtn" class="btn btn-ghost btn-sm">Clear Session Key</button>
+        <button type="button" id="saveByokBtn" class="btn btn-primary btn-sm" autofocus>Save &amp; Enable</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="footer">
+    <span>DriftGuard AI v1.0.0 · Built from scratch for <strong>Zyrelyx Global AI Hackathon</strong></span>
+    <span class="muted">Deterministic checks always verify claims · MIT License</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

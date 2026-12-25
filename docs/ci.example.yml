@@ -1,0 +1,29 @@
+name: DriftGuard AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - name: Compile check
+        run: python -m compileall -q driftguard tests scripts
+      - name: Run unit & integration test suite
+        run: python -m pytest -v
+      - name: Re-verify empirical ablation report
+        run: python scripts/run_eval.py
+      - name: Smoke CLI exit codes
+        run: |
+          python -m driftguard gate --scenario safe-additive-feature --fail-on hold
+          if python -m driftguard gate --scenario auth-fail-open-pr --fail-on hold; then
+            echo "Expected HOLD exit code 1"; exit 1
+          fi

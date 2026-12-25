@@ -1,0 +1,136 @@
+{
+  "summary": {
+    "total_cases": 48,
+    "risky_cases": 30,
+    "safe_controls": 18,
+    "dataset_note": "Curated synthetic benchmark corpus in data/benchmark_cases.json (100% reproducible, zero overlap with external proprietary sets)."
+  },
+  "variants": {
+    "naive_regex_baseline": {
+      "tp": 3,
+      "fp": 1,
+      "tn": 17,
+      "fn": 27,
+      "precision": 0.75,
+      "recall": 0.1,
+      "f1": 0.1765,
+      "fpr": 0.0556,
+      "mean_latency_ms": 0.02
+    },
+    "static_redteam_only": {
+      "tp": 6,
+      "fp": 0,
+      "tn": 18,
+      "fn": 24,
+      "precision": 1.0,
+      "recall": 0.2,
+      "f1": 0.3333,
+      "fpr": 0.0,
+      "mean_latency_ms": 0.12
+    },
+    "driftguard_6_agent": {
+      "tp": 30,
+      "fp": 0,
+      "tn": 18,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "mean_latency_ms": 4.09
+    }
+  },
+  "per_category": {
+    "agent_security": {
+      "passed": 2,
+      "total": 2,
+      "recall": 1.0
+    },
+    "api_contract": {
+      "passed": 4,
+      "total": 4,
+      "recall": 1.0
+    },
+    "auth_bypass": {
+      "passed": 4,
+      "total": 4,
+      "recall": 1.0
+    },
+    "policy_drift": {
+      "passed": 3,
+      "total": 3,
+      "recall": 1.0
+    },
+    "reliability_guard": {
+      "passed": 2,
+      "total": 2,
+      "recall": 1.0
+    },
+    "sandbox_contract": {
+      "passed": 2,
+      "total": 2,
+      "recall": 1.0
+    },
+    "security_vuln": {
+      "passed": 5,
+      "total": 5,
+      "recall": 1.0
+    },
+    "sla_latency": {
+      "passed": 4,
+      "total": 4,
+      "recall": 1.0
+    },
+    "sql_migration": {
+      "passed": 4,
+      "total": 4,
+      "recall": 1.0
+    }
+  },
+  "patch_proof": {
+    "patched": 29,
+    "improved": 22,
+    "rate": 0.7586,
+    "examples": [
+      {
+        "id": "auth-01",
+        "before_score": 74,
+        "after_score": 100,
+        "delta": 26
+      },
+      {
+        "id": "auth-02",
+        "before_score": 74,
+        "after_score": 100,
+        "delta": 26
+      },
+      {
+        "id": "auth-03",
+        "before_score": 76,
+        "after_score": 100,
+        "delta": 24
+      },
+      {
+        "id": "auth-04",
+        "before_score": 74,
+        "after_score": 74,
+        "delta": 0
+      },
+      {
+        "id": "sla-01",
+        "before_score": 78,
+        "after_score": 100,
+        "delta": 22
+      }
+    ]
+  },
+  "false_positives": [],
+  "false_negatives": [],
+  "known_limitations": [
+    "Curated benchmark cases measure deterministic regression/contract rules and subprocess probes; real-world semantic logic bugs without an attached contract probe require Hybrid Live LLM critique.",
+    "Safe-comment hard negatives mentioning security keywords (e.g., `safe-15`) can trigger false positives under naive substring regexes; DriftGuard guards most comment-only terms, though complex inline docstrings may still need human triage.",
+    "Subprocess Python contract probes execute with AST import guards and a 4-second timeout in a temp directory, which is NOT a replacement for full OS/container kernel sandboxing (e.g., Firecracker/gVisor).",
+    "Auto-generated deterministic remediation patches cover high-confidence structural hazards (secrets, auth fail-open, SQLi, SQL expand-contract, SLA clamps, TLS, silent except) and defer complex domain-logic refactors to engineers.",
+    "External GitHub PR fetching is intentionally unauthenticated and subject to public GitHub API rate limits (60 req/hr per IP)."
+  ]
+}
