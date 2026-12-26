@@ -1,0 +1,14 @@
+﻿0:00 Intro — DriftGuard AI Overview
+0:15 Workbench & 10 Enterprise Scenarios
+0:31 Auth Fail-Open Blocked (HOLD 74/100)
+0:48 Promise-vs-Code Audit & Probes
+1:01 Context-Aware Auto-Patch (74 -> 100 SHIP)
+1:16 Silent SLA Latency Storm (2,600ms vs 500ms)
+1:33 Isolated Subprocess Sandbox Catch
+1:50 Live Hybrid LLM Catches Cross-Tenant Leak
+2:09 Latency Waterfall & Citation Verifier
+2:22 Unbiased n=10 Live LLM Pilot
+2:46 8 Real Merged OSS GitHub PR Audit
+3:03 Enterprise ROI Estimator & Limitations
+3:15 CI/CD, SARIF & Adaption Labs Exports
+3:28 Outro & Live Demo Links
