@@ -1,45 +1,53 @@
 # Devpost Submission Draft — DriftGuard AI
 
 ## Project Name
-DriftGuard AI
+DriftGuard AI (`v1.1.0`)
 
 ## Tagline (max 200 chars)
-Autonomous 6-agent release & SLA gate: verifies promises against PR diffs, runs adversarial critique & isolated sandbox probes, proves patches, and signs SHA-256 confidence receipts.
+Autonomous 6-agent release & SLA gate: catches broken promises, semantic bugs & prompt injections, verifies auto-patches in Round 2, and emits tamper-evident SHA-256 digests.
 
-## Elevator Pitch / Inspiration
-AI coding agents let teams ship pull requests 10× faster — which means silent SLA latency storms, broken OpenAPI contracts, destructive SQL migrations, auth fail-open fallbacks, and even prompt injections buried inside PR comments can slip straight past human reviewers or thin single-prompt AI wrappers.
+## Live Demo URL (Zero Login / Zero API Key / Incognito-Ready)
+https://lucianaib2004.github.io/driftguard-ai/
 
-We built **DriftGuard AI** to act as an autonomous, verifiable release gate before code hits production. Rather than outputting vague prose warnings, DriftGuard runs 6 specialized agents that ground every claim in deterministic AST graphs, spec-vs-code audits, isolated subprocess execution, and optional citation-verified LLM red-teaming.
+## GitHub Repository (Public, MIT)
+https://github.com/LucianaiB2004/driftguard-ai
+
+## Inspiration
+AI coding agents let engineering teams ship pull requests 10× faster — multiplying the cost of silent SLA latency storms, broken OpenAPI contracts, multi-tenant IDOR leaks, TOCTOU races, destructive SQL migrations, and indirect prompt injections hidden in PR comments. Thin single-prompt AI reviewers cry wolf on harmless helpers or miss arithmetic SLA bugs entirely.
+
+We built **DriftGuard AI** around one principle: *"LLMs propose critiques. Deterministic code, AST graphs, and isolated sandboxes verify and prove them."*
 
 ## What It Does
-1. **IntakeRouterAgent** triages unified diffs, detects OWASP LLM01 PR prompt-injection attempts, and short-circuits unneeded probes.
-2. **ImpactMapperAgent** builds a cycle-safe cross-file AST/route/SQL/policy blast-radius graph.
-3. **SandboxVerifierAgent** runs AST/JSON/YAML checks, redacted credential scans, OpenAPI backward-compatibility diffs, SQL migration hazard checks, numeric SLA latency budget math (`timeout × (1 + retries) + backoff`), and isolated Python contract probes (`-I -B`, AST import guard, 4s timeout).
-4. **PromiseAuditorAgent** verifies documented commitments in `SLA.md`, `SECURITY.md`, `pricing.md`, and `README.md` directly against code edits.
-5. **RedTeamAgent** executes adversarial checks plus optional **Hybrid Live LLM** critique (OpenAI-compatible: **Adaption Labs**, **Volcengine Agent Plan**, OpenAI, Gemini, or Ollama) gated by a **verbatim diff-line citation verifier** that strips hallucinated findings.
-6. **ReleaseArbiterAgent** emits a mathematically decomposed `0–100` confidence score (`SHIP` / `CANARY` / `HOLD`), a McKinsey-ready executive risk brief, a re-verified **Before → After Remediation Patch**, a **SHA-256 `ReleaseReceipt`**, and exports for **GitHub PR comments, SARIF 2.1.0, GitHub Actions CI, and Adaption Labs SFT/DPO JSONL**.
+- **6-Agent Bounded Pipeline with Round-2 Auto-Verification:**
+  1. `IntakeRouterAgent` — pre-LLM triage, OWASP LLM01 prompt-injection shield, selective probe short-circuiting.
+  2. `ImpactMapperAgent` — cycle-safe cross-file AST/import/route/SQL/policy blast-radius graph.
+  3. `SandboxVerifierAgent` — AST/JSON/YAML checks, redacted secret scan, OpenAPI backward-compat diff, comment-aware SQL migration safety, numeric SLA budget solver (`timeout × (1 + retries) + backoff × retries`), and isolated Python subprocess probes (`-I -B`, AST import/builtin guard across probe + `head_files`, 4s timeout; toggleable via `DRIFTGUARD_DISABLE_SUBPROCESS_PROBES=1`).
+  4. `PromiseAuditorAgent` — line-by-line verification of `SLA.md`, `SECURITY.md`, `pricing.md`, and `README.md` commitments.
+  5. `RedTeamAgent` — 12 enterprise SaaS adversarial rules (context-aware auth fail-open, SQLi, RCE, TLS, silent `except`, missing `Idempotency-Key`, CORS `*`, multi-tenant IDOR, webhook HMAC, unbounded `SELECT *`, SSRF, required `os.environ[...]`) + optional **Hybrid Live LLM** critique (SSRF-validated HTTPS endpoint) gated by a **verbatim diff-line citation verifier**.
+  6. `ReleaseArbiterAgent` — transparent `0–100` confidence waterfall (`SHIP` / `CANARY` / `HOLD`), exposure brief, **Round-2 auto-patch re-scan** (merges latency, recomputes canonical SHA-256 digest, preserves unresolved LLM findings), and **PR Markdown / SARIF 2.1.0 / GitHub Actions YAML / Adaption Labs SFT + DPO template JSONL** exports.
+- **Instant Judge Experience:** Opens on GitHub Pages with a genuine client-side 6-agent edge engine (`Run Judge Tour`, live CORS GitHub PR fetching, WebCrypto SHA-256 digests, interactive ROI estimator, optional BYOK OpenAI-compatible LLM). Full FastAPI/Docker backend unlocks isolated Python subprocess probes.
+
+## Triple-Layer Empirical Highlights (Zero Fabricated Metrics)
+1. **Single-Run Live LLM Pilot (`ark-code-latest`, `n=10`, zero spoiler comments):**
+   - Naive single-prompt LLM: `87.5%` F1 (`1` FP on `format_cents` + `1` FN missing `sla-01`!) · `3,337` tokens · `5.65 s` mean
+   - Deterministic core only: `66.7%` F1 (`0` FP, missed all 4 subtle logic bugs `sem-01..sem-04`)
+   - **DriftGuard Hybrid 6-Agent:** **`100.0%` F1 (`8/8` caught, `0/2` FP)** · `10,593` tokens (`3.17×`) · `11.87 s` (`2.10×`) · Citations: **`9/10` verbatim verified, `1` non-verbatim `+`-prefixed quote rejected** (transparency saved verbatim in `artifacts/llm_ablation.json`).
+2. **Out-of-Distribution Real GitHub PR Field Audit (8 merged OSS PRs: Flask, Requests, HTTPX, Pydantic):**
+   - **`8/8 SHIP (100/100)`** · **`9.76 ms` mean latency** *(scope note: 6/8 are docs/CI/release chores; tests alert-fatigue specificity rather than bug recall)*.
+3. **48-Case Curated Deterministic Regression & Ablation Suite:**
+   - Naive regex: `17.7%` F1 · Static Red-Team (real `RoutingPlan`): `41.0%` F1 · **DriftGuard 6-Agent: `98.4%` F1 (`100%` recall, `96.8%` prec, `21/21` genuinely auto-patched cases improved, `4.94 ms` mean latency)**.
+   - Honest note: `1` conservative `CANARY` flag on `safe-09` (`os.environ["API_KEY"]` missing fallback) intentionally retained.
 
 ## How We Built It
-- **Backend & Orchestrator:** Python 3.13, FastAPI, Pydantic v2 strict contracts, SSE real-time trace streaming, `asyncio.wait_for` circuit breakers, isolated subprocess execution.
-- **Dual-Engine Design:** Always runs live with zero API keys via its deterministic AST/graph/sandbox engine (`~4.1 ms` mean latency), and seamlessly upgrades to `hybrid_llm_verified` with any OpenAI-compatible provider (verified live against Volcengine Agent Plan `ark-code-latest`: `1/1` citation verified, `0` stripped, `1,284` tokens).
-- **Frontend:** Zero-CDN modern HTML/CSS/JS command center with live 6-agent SSE pipeline strip, radial `0–100` confidence gauge, interactive SVG blast-radius graph, Before → After Patch Lab, trace waterfall, empirical benchmark view, and native accessible BYOK modal.
-- **Verification & Benchmarks:** `44` passing pytest tests + reproducible 48-case 3-way ablation benchmark (`data/benchmark_cases.json` → `artifacts/eval_report.json`) + Playwright E2E/responsive/zero-console-error QA.
-
-## Empirical Highlights (Honest Scope)
-On our curated 48-case deterministic regression corpus (`30` risky across `8` classes + `18` hard-negative safe controls):
-- Naive regex baseline: `17.7%` F1 (`5.6%` FPR)
-- Static red-team only: `33.3%` F1 (`0.0%` FPR)
-- **DriftGuard 6-Agent Gate:** **`100.0%` F1 (`0.0%` FPR, `4.09 ms` mean latency)**
-- Auto-remediation patch proof-of-improvement: **`22 / 29`** patchable risky cases strictly raised their score on full 6-agent re-scan.
-*(Scope note: open-ended semantic bugs outside deterministic contracts require Hybrid Live LLM critique; benchmark does not substitute for unseen real-world monorepo audits.)*
+Python (`>=3.11`, verified on `3.13.13`; Docker `3.12-slim`), FastAPI, Pydantic v2, SSE streaming, isolated subprocess execution, OpenAI SDK (compatible with **Adaption Labs**, **Volcengine Agent Plan**, OpenAI, Gemini, Ollama), zero-CDN HTML5/CSS3/JS + WebCrypto SHA-256 edge engine on GitHub Pages, `55` passing pytest tests, Playwright E2E/responsive QA, and Docker.
 
 ## Built With
-`python` · `fastapi` · `pydantic` · `uvicorn` · `httpx` · `pyyaml` · `openai-sdk` · `sse` · `html5` · `css3` · `javascript` · `svg` · `sarif` · `pytest` · `playwright` · `docker` · `github-actions` · `adaption-labs-compatible` · `volcengine-ark`
+`python` · `fastapi` · `pydantic` · `uvicorn` · `httpx` · `pyyaml` · `openai-sdk` · `sse` · `html5` · `css3` · `javascript` · `webcrypto` · `svg` · `sarif` · `pytest` · `playwright` · `docker` · `github-pages` · `adaption-labs-compatible` · `volcengine-ark`
 
 ## What's Next
-- Unseen public GitHub PR corpus benchmarking with Hybrid Live LLM critique
-- Firecracker/gVisor microVM execution for arbitrary polyglot test probes
-- Automated continuous fine-tuning loop feeding exported DPO JSONL straight into Adaption Labs AutoScientist
+- Firecracker/gVisor microVM execution for polyglot test probes
+- Asymmetric Ed25519 receipt signing & GitHub App webhook integration
+- Larger multi-run real-world CVE/regression PR benchmark paired with DPO training populated from baseline outputs
 
 ## Disclosure
-Built from scratch during the Zyrelyx Global AI Hackathon window (December 2026). Conceptual multi-agent architecture lessons credited in `README.md`. AI coding assistants were used during development and testing.
+Built from scratch during the Zyrelyx Global AI Hackathon window (December 2026). Conceptual multi-agent architecture references credited in `README.md`. AI coding assistants were used during development, testing, and documentation drafting.

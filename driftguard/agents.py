@@ -562,6 +562,74 @@ _RED_TEAM_RULES: list[dict[str, Any]] = [
         "pattern": re.compile(r"""(?i)(?:allow_origins\s*=\s*\[\s*['"]\*['"]\s*\]|Access-Control-Allow-Origin['"]?\s*[:=]\s*['"]\*['"])"""),
         "line_level": True,
     },
+    {
+        "rule_id": "RT-MISSING-TENANT-SCOPE",
+        "category": "multi_tenant_idor",
+        "severity": Severity.HIGH,
+        "penalty": 16,
+        "cwe": "CWE-639 / OWASP A01",
+        "title": "Multi-tenant data query missing tenant/org scope",
+        "summary": "Mutation or lookup query filters by record ID without scoping to `tenant_id` / `org_id` / `account_id` / `owner_id`.",
+        "attack": "Authenticated user swaps another customer's record ID (IDOR) to read or mutate cross-tenant SaaS data.",
+        "remediation": "Always bind queries with `AND tenant_id = ?` (or enforce row-level security) from the verified session.",
+        "pattern": re.compile(r"""(?i)(?:SELECT\s+[\w*,.\s]+\s+FROM\s+(?:invoices|orders|payments|subscriptions|payouts|documents|secrets|api_keys)\s+WHERE\s+id\s*=|DELETE\s+FROM\s+(?:invoices|orders|payments|subscriptions|payouts|documents)\s+WHERE\s+id\s*=)"""),
+        "line_level": False,
+        "custom_check": "missing_tenant_scope",
+    },
+    {
+        "rule_id": "RT-WEBHOOK-NO-SIG",
+        "category": "auth_bypass",
+        "severity": Severity.HIGH,
+        "penalty": 16,
+        "cwe": "CWE-345",
+        "title": "Webhook handler missing HMAC/signature verification",
+        "summary": "Incoming webhook endpoint parses event payload without verifying provider signature headers.",
+        "attack": "Attacker posts forged `invoice.paid` or `payout.succeeded` events directly to unlock paid tiers or trigger refunds.",
+        "remediation": "Verify provider HMAC signature (`hmac.compare_digest` / `construct_event`) against the raw body before processing.",
+        "pattern": re.compile(r"""(?i)(?:def\s+\w*webhook\w*\(|/(?:api/)?(?:v\d+/)?webhooks?/)"""),
+        "line_level": False,
+        "custom_check": "missing_webhook_sig",
+    },
+    {
+        "rule_id": "RT-UNBOUNDED-QUERY",
+        "category": "sla_scalability",
+        "severity": Severity.MEDIUM,
+        "penalty": 10,
+        "cwe": "CWE-770",
+        "title": "Unbounded SELECT * query without LIMIT/pagination",
+        "summary": "Query fetches all columns and all rows with no `LIMIT` clause, risking memory spikes and p99 SLA timeouts as tables grow.",
+        "attack": "Large enterprise tenant triggers list endpoint and exhausts DB/API memory across shared workers.",
+        "remediation": "Select explicit columns and enforce a bounded `LIMIT` / cursor pagination cap.",
+        "pattern": re.compile(r"""(?i)SELECT\s+\*\s+FROM\s+(?!sqlite_master|information_schema)[a-zA-Z_][a-zA-Z0-9_]*\s*(?:WHERE\s+[^;'"\n]+)?(?:['"\n;]|$)"""),
+        "line_level": False,
+        "custom_check": "unbounded_select",
+    },
+    {
+        "rule_id": "RT-SSRF-RAW-URL",
+        "category": "ssrf",
+        "severity": Severity.HIGH,
+        "penalty": 16,
+        "cwe": "CWE-918 / OWASP A10",
+        "title": "Potential SSRF: outbound HTTP fetch on unvalidated URL parameter",
+        "summary": "HTTP client fetches a user-supplied URL parameter without an allowlist or private-IP check.",
+        "attack": "Attacker passes `http://169.254.169.254/latest/meta-data/` or internal admin URL to steal cloud IAM credentials.",
+        "remediation": "Enforce HTTPS scheme allowlist, hostname allowlist, private-IP blocking, and `follow_redirects=False`.",
+        "pattern": re.compile(r"""(?i)(?:requests|httpx)\.(?:get|post|put)\(\s*(?:user_url|target_url|callback_url|webhook_url|fetch_url|url_param)\b"""),
+        "line_level": True,
+    },
+    {
+        "rule_id": "RT-HARD-ENV-DROP",
+        "category": "deploy_break",
+        "severity": Severity.MEDIUM,
+        "penalty": 10,
+        "cwe": "CWE-457",
+        "title": "Required environment variable lookup added with no default fallback",
+        "summary": "Direct `os.environ[...]` indexing can crash rolling deploys if secrets/config lag behind code rollout.",
+        "attack": "Blue/green deployment starts new pods before Helm/env update finishes, causing immediate KeyError CrashLoopBackOff.",
+        "remediation": "Document the new env var in release notes/manifests or supply a safe default via `os.getenv(...)` during migration.",
+        "pattern": re.compile(r"""os\.environ\[['"]([A-Z][A-Z0-9_]{3,})['"]\]"""),
+        "line_level": True,
+    },
 ]
 
 
@@ -611,6 +679,88 @@ async def run_red_team_agent(
             key = (rule["rule_id"], d.path)
             if key in seen_keys:
                 continue
+            if rule.get("custom_check") == "missing_tenant_scope":
+                m = rule["pattern"].search(added_joined)
+                if m and not re.search(r"(?i)\b(tenant_id|org_id|organization_id|workspace_id|account_id|owner_id)\b", added_joined):
+                    seen_keys.add(key)
+                    f_idx += 1
+                    findings.append(
+                        Finding(
+                            id=f"RT-{f_idx:02d}",
+                            agent="RedTeamAgent",
+                            rule_id=rule["rule_id"],
+                            category=rule["category"],
+                            severity=rule["severity"],
+                            title=rule["title"],
+                            summary=rule["summary"],
+                            file_path=d.path,
+                            evidence_snippet=m.group(0).strip()[:220],
+                            attack_scenario=rule["attack"],
+                            remediation=rule["remediation"],
+                            confidence=0.86,
+                            verification_status="deterministic",
+                            penalty_points=rule["penalty"],
+                            cwe_or_owasp=rule.get("cwe"),
+                        )
+                    )
+                continue
+
+            if rule.get("custom_check") == "missing_webhook_sig":
+                if rule["pattern"].search(added_joined) and not re.search(r"(?i)(signature|hmac|construct_event|verify_webhook|compare_digest|x-hub-signature|stripe-signature)", added_joined):
+                    seen_keys.add(key)
+                    f_idx += 1
+                    ln_no = next((ln.new_line for ln in code_added_lines if rule["pattern"].search(ln.text)), None)
+                    snip = next((ln.text.strip() for ln in code_added_lines if rule["pattern"].search(ln.text)), "")
+                    findings.append(
+                        Finding(
+                            id=f"RT-{f_idx:02d}",
+                            agent="RedTeamAgent",
+                            rule_id=rule["rule_id"],
+                            category=rule["category"],
+                            severity=rule["severity"],
+                            title=rule["title"],
+                            summary=rule["summary"],
+                            file_path=d.path,
+                            line_number=ln_no,
+                            evidence_snippet=snip[:220],
+                            attack_scenario=rule["attack"],
+                            remediation=rule["remediation"],
+                            confidence=0.87,
+                            verification_status="deterministic",
+                            penalty_points=rule["penalty"],
+                            cwe_or_owasp=rule.get("cwe"),
+                        )
+                    )
+                continue
+
+            if rule.get("custom_check") == "unbounded_select":
+                m = rule["pattern"].search(added_joined)
+                if m and not re.search(r"(?i)\b(LIMIT|FETCH\s+FIRST|TOP\s+\d+|paginate|fetchone)\b", added_joined):
+                    # Ignore single-row WHERE id = lookups
+                    if not re.search(r"(?i)WHERE\s+(?:\w+\.)?id\s*=", m.group(0)):
+                        seen_keys.add(key)
+                        f_idx += 1
+                        findings.append(
+                            Finding(
+                                id=f"RT-{f_idx:02d}",
+                                agent="RedTeamAgent",
+                                rule_id=rule["rule_id"],
+                                category=rule["category"],
+                                severity=rule["severity"],
+                                title=rule["title"],
+                                summary=rule["summary"],
+                                file_path=d.path,
+                                evidence_snippet=m.group(0).strip()[:220],
+                                attack_scenario=rule["attack"],
+                                remediation=rule["remediation"],
+                                confidence=0.84,
+                                verification_status="deterministic",
+                                penalty_points=rule["penalty"],
+                                cwe_or_owasp=rule.get("cwe"),
+                            )
+                        )
+                continue
+
             if rule.get("custom_check") == "missing_idempotency":
                 if rule["pattern"].search(added_joined) and "idempotency" not in added_joined.lower():
                     seen_keys.add(key)
@@ -666,7 +816,11 @@ async def run_red_team_agent(
                         )
                         break
             else:
-                m = rule["pattern"].search(added_joined)
+                if rule["rule_id"] == "RT-AUTH-FAIL-OPEN":
+                    hunk_joined = "\n".join(ln.text for h in d.hunks for ln in h.lines if ln.kind in ("ctx", "add"))
+                    m = rule["pattern"].search(hunk_joined) if "return True" in added_joined else None
+                else:
+                    m = rule["pattern"].search(added_joined)
                 if m:
                     seen_keys.add(key)
                     f_idx += 1
@@ -997,11 +1151,11 @@ def run_release_arbiter(
     arb_trace = TraceEvent(
         step_index=6,
         agent="ReleaseArbiterAgent",
-        role="Synthesis judge, 0–100 confidence scoring, executive brief & SHA-256 receipt signer",
+        role="Synthesis judge, 0–100 confidence scoring, executive brief & SHA-256 digest",
         status=AgentStatus.OK if decision == Decision.SHIP else (AgentStatus.WARN if decision == Decision.CANARY else AgentStatus.FAIL),
         started_at_ms=round(elapsed_ms, 2),
         duration_ms=round(arb_dur, 2),
-        tools_called=["confidence_scorer", "exec_brief_model", "remediation_patcher", "sha256_signer"],
+        tools_called=["confidence_scorer", "exec_brief_model", "remediation_patcher", "sha256_digest"],
         summary=f"Issued {decision.value} ({score}/100) · {len(final_findings)} finding(s) · auto-patch={'ready' if remediation.available else 'none'}.",
         details={"score": score, "decision": decision.value, "exposure_usd": est_exposure},
     )
@@ -1017,12 +1171,18 @@ def run_release_arbiter(
     sign_payload = json.dumps(
         {
             "receipt_id": receipt_id,
+            "created_at_utc": created_at,
             "title": request.title,
             "decision": decision.value,
-            "score": score,
+            "confidence_score": score,
             "engine_mode": engine_mode,
+            "rounds_executed": rounds_executed,
+            "score_breakdown": [(b.label, b.delta) for b in breakdown],
+            "blast_radius_score": blast_radius.blast_radius_score,
+            "promises": [(p.id, p.status) for p in promises],
             "findings": [(f.rule_id, f.file_path, f.severity.value, f.penalty_points) for f in final_findings],
             "probes": [(p.probe_id, p.status) for p in probes],
+            "remediation_patch_sha": hashlib.sha256(remediation.patch_diff.encode("utf-8")).hexdigest()[:16],
         },
         sort_keys=True,
     )

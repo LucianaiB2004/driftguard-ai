@@ -277,14 +277,16 @@ def safe_extract_zip_snapshots(raw_bytes: bytes) -> list[FileSnapshot]:
             normalized = info.filename.replace("\\", "/")
             if normalized.startswith("/") or ".." in Path(normalized).parts or ":" in normalized:
                 raise ValueError(f"Blocked unsafe zip entry path: {info.filename}")
-            if info.file_size > _MAX_SINGLE_FILE_BYTES:
-                continue
-            total_uncompressed += info.file_size
-            if total_uncompressed > _MAX_ZIP_BYTES * 2:
-                raise ValueError("ZIP uncompressed payload exceeds safety limit.")
             if len(snapshots) >= _MAX_ZIP_FILES:
                 break
-            data = zf.read(info)
+            # Stream-read bounded bytes instead of trusting potentially forged zip header file_size
+            with zf.open(info, "r") as zmember:
+                data = zmember.read(_MAX_SINGLE_FILE_BYTES + 1)
+            if len(data) > _MAX_SINGLE_FILE_BYTES:
+                continue
+            total_uncompressed += len(data)
+            if total_uncompressed > _MAX_ZIP_BYTES * 2:
+                raise ValueError("ZIP uncompressed payload exceeds safety limit.")
             try:
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
@@ -309,6 +311,9 @@ def _validate_public_github_url(url: str) -> tuple[str, str, int]:
     m = _GITHUB_PR_RE.match(url.strip())
     if not m:
         raise ValueError("URL must match https://github.com/<owner>/<repo>/pull/<number>.")
+    # Reject dot-dot traversal segments in owner/repo
+    if ".." in (m.group(1), m.group(2)):
+        raise ValueError("Invalid repository path segments.")
     return m.group(1), m.group(2), int(m.group(3))
 
 

@@ -92,7 +92,7 @@ def export_sarif(receipt: ReleaseReceipt) -> dict[str, Any]:
                 "tool": {
                     "driver": {
                         "name": "DriftGuard AI",
-                        "version": "1.0.0",
+                        "version": "1.1.0",
                         "informationUri": "https://github.com/LucianaiB2004/driftguard-ai",
                         "rules": list(rules_seen.values()),
                     }
@@ -110,7 +110,7 @@ def export_sarif(receipt: ReleaseReceipt) -> dict[str, Any]:
 
 
 def export_adaption_jsonl(receipt: ReleaseReceipt, diff_text: str) -> str:
-    """Export self-improving SFT + DPO preference pair JSONL ready for Adaption Labs AutoScientist."""
+    """Export verified SFT record + clearly labeled DPO template JSONL for Adaption Labs."""
     prompt_text = (
         f"Evaluate this release change '{receipt.title}' against SLA p99={receipt.profile.sla_p99_budget_ms}ms "
         f"and enterprise security/API compatibility policies:\n\n{diff_text[:4000]}"
@@ -125,17 +125,13 @@ def export_adaption_jsonl(receipt: ReleaseReceipt, diff_text: str) -> str:
         "executive_headline": receipt.executive_brief.headline,
         "receipt_sha256": receipt.receipt_sha256,
     }
-    rejected_obj = {
-        "decision": "SHIP" if receipt.decision.value != "SHIP" else "HOLD",
-        "confidence_score": 96 if receipt.decision.value != "SHIP" else 18,
-        "findings": [],
-        "note": "Naive single-prompt rubber-stamp (unverified against sandbox probes or SLA constraints).",
-    }
-    dpo_record = {
-        "format": "adaption_dpo_preference_v1",
-        "prompt": prompt_text,
-        "chosen": json.dumps(chosen_obj, ensure_ascii=False),
-        "rejected": json.dumps(rejected_obj, ensure_ascii=False),
+    sft_record = {
+        "format": "adaption_sft_verified_v1",
+        "messages": [
+            {"role": "system", "content": "You are DriftGuard AI Release Gate. Output strict JSON verdicts grounded in diff evidence."},
+            {"role": "user", "content": prompt_text},
+            {"role": "assistant", "content": json.dumps(chosen_obj, ensure_ascii=False)},
+        ],
         "metadata": {
             "receipt_id": receipt.receipt_id,
             "engine_mode": receipt.engine_mode,
@@ -143,15 +139,15 @@ def export_adaption_jsonl(receipt: ReleaseReceipt, diff_text: str) -> str:
             "stripped_ungrounded_claims": receipt.citation_audit.stripped_ungrounded_claims,
         },
     }
-    sft_record = {
-        "format": "adaption_sft_v1",
-        "messages": [
-            {"role": "system", "content": "You are DriftGuard AI Release Gate. Output strict JSON verdicts grounded in diff evidence."},
-            {"role": "user", "content": prompt_text},
-            {"role": "assistant", "content": json.dumps(chosen_obj, ensure_ascii=False)},
-        ],
+    dpo_template = {
+        "format": "adaption_dpo_template_v1",
+        "prompt": prompt_text,
+        "chosen": json.dumps(chosen_obj, ensure_ascii=False),
+        "rejected": None,
+        "rejected_is_synthetic_baseline_placeholder": True,
+        "note": "Populate 'rejected' with an actual baseline LLM response (e.g., from scripts/run_llm_eval.py) before DPO fine-tuning.",
     }
-    return json.dumps(dpo_record, ensure_ascii=False) + "\n" + json.dumps(sft_record, ensure_ascii=False)
+    return json.dumps(sft_record, ensure_ascii=False) + "\n" + json.dumps(dpo_template, ensure_ascii=False)
 
 
 def export_github_actions_yaml() -> str:

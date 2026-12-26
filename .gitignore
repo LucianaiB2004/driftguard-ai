@@ -18,8 +18,9 @@ htmlcov/
 .env.*
 !.env.example
 
-# Temporary / generated video intermediates
+# Temporary / generated video intermediates & gh-pages build
 artifacts/video_frames/
+gh-pages-dist/
 *.tmp
 *.log
 

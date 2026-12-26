@@ -64,8 +64,10 @@ def test_exporters_produce_valid_outputs():
     jsonl = export_adaption_jsonl(r, req.diff_text)
     rows = [json.loads(line) for line in jsonl.splitlines()]
     assert len(rows) == 2
-    assert rows[0]["format"] == "adaption_dpo_preference_v1"
-    assert rows[1]["format"] == "adaption_sft_v1"
+    assert rows[0]["format"] == "adaption_sft_verified_v1"
+    assert rows[1]["format"] == "adaption_dpo_template_v1"
+    assert rows[1]["rejected"] is None
+    assert rows[1]["rejected_is_synthetic_baseline_placeholder"] is True
 
     gha = export_github_actions_yaml()
     assert "python -m driftguard gate" in gha

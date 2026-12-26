@@ -207,8 +207,49 @@ def make_ablation_chart() -> None:
     img.save(ART / "ablation_chart.png")
 
 
+def make_llm_chart() -> None:
+    llm_path = ART / "llm_ablation.json"
+    if not llm_path.is_file():
+        return
+    la = json.loads(llm_path.read_text(encoding="utf-8"))
+    w, h = 1200, 620
+    img = Image.new("RGB", (w, h), "#0b0f17")
+    draw = ImageDraw.Draw(img)
+    draw.text((54, 34), f"Live Head-to-Head Benchmark ({la['model']})", fill="#f1f5f9", font=_font(30, True))
+    cv = la["citation_verifier_totals"]
+    draw.text((54, 76), f"{la['total_cases']}-case single-run pilot (no spoiler comments)  •  Citations: {cv['verified']}/{cv['total_claims']} verbatim verified, {cv['stripped_ungrounded']} non-verbatim rejected", fill="#8ea0ba", font=_font(15))
+
+    variants = [
+        ("Naive Single-Prompt LLM", la["variants"]["naive_single_prompt_llm"], "#64748b"),
+        ("Deterministic Core Only", la["variants"]["driftguard_deterministic_only"], "#f59e0b"),
+        ("DriftGuard Hybrid 6-Agent", la["variants"]["driftguard_hybrid_6_agent"], "#2dd4bf"),
+    ]
+    metrics = [("Precision", "precision"), ("Recall", "recall"), ("F1 Score", "f1")]
+    base_y, top_y = 475, 175
+    chart_h = base_y - top_y
+    for pct in (0, 25, 50, 75, 100):
+        y = base_y - int((pct / 100) * chart_h)
+        draw.line([(95, y), (1120, y)], fill="#1c273b", width=1)
+        draw.text((42, y - 10), f"{pct}%", fill="#64748b", font=_mono(15))
+    for gx, (m_label, m_key) in zip([250, 600, 950], metrics):
+        for idx, (v_name, v_data, color) in enumerate(variants):
+            val = float(v_data[m_key])
+            bx = gx - 95 + idx * 70
+            bh = int(val * chart_h)
+            draw.rounded_rectangle([bx, base_y - bh, bx + 54, base_y], radius=6, fill=color)
+            draw.text((bx + 27, base_y - bh - 16), f"{val*100:.0f}%", fill="#e8eef7", font=_mono(15), anchor="mm")
+        draw.text((gx, base_y + 28), m_label, fill="#cbd5e1", font=_font(19, True), anchor="mm")
+    lx = 95
+    for v_name, _, color in variants:
+        draw.rounded_rectangle([lx, 545, lx + 20, 565], radius=4, fill=color)
+        draw.text((lx + 30, 544), v_name, fill="#cbd5e1", font=_font(16))
+        lx += 335
+    img.save(ART / "llm_benchmark_chart.png")
+
+
 if __name__ == "__main__":
     make_thumbnail()
     make_architecture()
     make_ablation_chart()
-    print("Generated devpost_thumbnail.png, architecture_diagram.png, ablation_chart.png")
+    make_llm_chart()
+    print("Generated devpost_thumbnail.png, architecture_diagram.png, ablation_chart.png, llm_benchmark_chart.png")

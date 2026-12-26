@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "driftguard-ai"
-version = "1.0.0"
-description = "Autonomous 6-agent release, contract, and SLA gate with adversarial verification, isolated sandbox probes, and signed confidence receipts."
+version = "1.1.0"
+description = "Autonomous 6-agent release, contract, and SLA gate with adversarial verification, isolated sandbox probes, and tamper-evident SHA-256 receipts."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

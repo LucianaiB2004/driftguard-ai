@@ -4,12 +4,39 @@ with strict Pydantic JSON validation, retry-with-schema-repair, cost/token ledge
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+
+
+def validate_llm_base_url(base_url: str | None, allow_local: bool = False) -> str | None:
+    """Validate optional user-supplied LLM base URL against SSRF to private/metadata hosts."""
+    if not base_url:
+        return None
+    cleaned = base_url.strip()
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError("Invalid LLM base URL: missing hostname.")
+    if parsed.scheme != "https":
+        if allow_local and parsed.scheme == "http" and host in ("localhost", "127.0.0.1"):
+            return cleaned
+        raise ValueError("LLM base URL must use https:// (private/HTTP endpoints blocked to prevent SSRF).")
+    if host in ("localhost", "metadata.google.internal") or host.endswith(".local"):
+        raise ValueError("Loopback and internal hostnames are blocked for LLM base URL.")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise ValueError("Private/link-local IP addresses are blocked for LLM base URL.")
+    except ValueError as exc:
+        if "blocked" in str(exc):
+            raise
+    return cleaned
 
 from pydantic import BaseModel, Field, ValidationError
 

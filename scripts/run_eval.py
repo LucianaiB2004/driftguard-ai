@@ -262,10 +262,12 @@ async def main() -> None:
         np_hit, np_ms = _naive_regex_predict(req)
         naive_preds.append((truth, np_hit, np_ms))
 
-        # 2. Static RedTeam only (no PromiseAuditor / Sandbox / Blast-Radius)
+        # 2. Static RedTeam only (with real RoutingPlan triage so comparison is fair — no empty stub!)
         t0 = time.perf_counter()
         diffs = parse_unified_diff(req.diff_text)
-        rt_findings, _, _ = await run_red_team_agent(req, diffs, RoutingPlan(), [], 0.0, None)
+        from driftguard.agents import run_intake_router
+        real_routing, _ = run_intake_router(req, diffs)
+        rt_findings, _, _ = await run_red_team_agent(req, diffs, real_routing, [], 0.0, None)
         st_ms = (time.perf_counter() - t0) * 1000
         static_preds.append((truth, len(rt_findings) > 0, st_ms))
 

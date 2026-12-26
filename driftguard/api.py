@@ -11,6 +11,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from pydantic import BaseModel, Field, ValidationError
+
+from .llm_client import resolve_llm_config, validate_llm_base_url
 from .diff_parser import fetch_public_github_pr, safe_extract_zip_snapshots, synthesize_diff_from_snapshots
 from .exporters import (
     export_adaption_jsonl,
@@ -33,16 +36,26 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 ROOT_DIR = BASE_DIR.parent
 EVAL_REPORT_PATH = ROOT_DIR / "artifacts" / "eval_report.json"
+REAL_PR_AUDIT_PATH = ROOT_DIR / "artifacts" / "real_pr_audit.json"
+LLM_ABLATION_PATH = ROOT_DIR / "artifacts" / "llm_ablation.json"
 
+import os
 app = FastAPI(
     title="DriftGuard AI — Autonomous Release & SLA Gate",
-    version="1.0.0",
-    description="6-agent release verification engine with AST blast radius, promise auditing, adversarial review, isolated sandbox probes, and signed confidence receipts.",
+    version="1.1.0",
+    description="6-agent release verification engine with AST blast radius, promise auditing, adversarial review, isolated sandbox probes, and tamper-evident SHA-256 receipts.",
 )
+
+_ALLOWED_ORIGINS = [
+    o.strip() for o in os.getenv(
+        "DRIFTGUARD_ALLOWED_ORIGINS",
+        "http://127.0.0.1:8000,http://localhost:8000,https://lucianaib2004.github.io",
+    ).split(",") if o.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-DG-LLM-Key", "X-DG-LLM-Base-Url", "X-DG-LLM-Model"],
 )
@@ -54,6 +67,11 @@ async def security_headers(request: Request, call_next: Any):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; connect-src 'self' https://api.github.com https:; "
+        "base-uri 'self'; frame-ancestors 'none'"
+    )
     return response
 
 
@@ -61,7 +79,12 @@ def _session_llm_override(request: Request) -> LLMConfig | None:
     key = request.headers.get("X-DG-LLM-Key", "").strip()
     if not key:
         return None
-    base_url = request.headers.get("X-DG-LLM-Base-Url", "").strip() or None
+    raw_base_url = request.headers.get("X-DG-LLM-Base-Url", "").strip() or None
+    allow_local = os.getenv("DRIFTGUARD_ALLOW_LOCAL_LLM", "").lower() in ("1", "true", "yes")
+    try:
+        base_url = validate_llm_base_url(raw_base_url, allow_local=allow_local)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     model = request.headers.get("X-DG-LLM-Model", "").strip() or "gpt-4o-mini"
     return LLMConfig(enabled=True, api_key=key, base_url=base_url, model=model, provider_label="byok_session")
 
@@ -71,7 +94,7 @@ async def health() -> dict[str, Any]:
     cfg = resolve_llm_config()
     return {
         "status": "ok",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "llm_server_configured": cfg.enabled,
         "llm_provider": cfg.provider_label if cfg.enabled else "deterministic_only",
         "llm_model": cfg.model if cfg.enabled else None,
@@ -134,7 +157,18 @@ async def api_github_pr(payload: GitHubPRFetchRequest) -> dict[str, Any]:
 
 @app.post("/api/upload-zip")
 async def api_upload_zip(file: UploadFile = File(...)) -> dict[str, Any]:
-    raw = await file.read()
+    max_bytes = 8 * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="ZIP exceeds maximum upload size of 8 MB.")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     try:
         snaps = safe_extract_zip_snapshots(raw)
     except ValueError as exc:
@@ -157,7 +191,12 @@ async def api_upload_zip(file: UploadFile = File(...)) -> dict[str, Any]:
 async def api_benchmarks() -> JSONResponse:
     if not EVAL_REPORT_PATH.is_file():
         return JSONResponse({"available": False, "message": "Run `python scripts/run_eval.py` to generate evaluation metrics."})
-    return JSONResponse(json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8")))
+    data = json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
+    if REAL_PR_AUDIT_PATH.is_file():
+        data["real_pr_audit"] = json.loads(REAL_PR_AUDIT_PATH.read_text(encoding="utf-8"))
+    if LLM_ABLATION_PATH.is_file():
+        data["llm_ablation"] = json.loads(LLM_ABLATION_PATH.read_text(encoding="utf-8"))
+    return JSONResponse(data)
 
 
 @app.post("/api/export/markdown")
@@ -170,11 +209,14 @@ async def api_export_sarif(receipt: ReleaseReceipt) -> JSONResponse:
     return JSONResponse(export_sarif(receipt))
 
 
+class _AdaptionExportReq(BaseModel):
+    receipt: ReleaseReceipt
+    diff_text: str = Field(default="", max_length=400000)
+
+
 @app.post("/api/export/adaption-jsonl")
-async def api_export_adaption(payload: dict[str, Any]) -> PlainTextResponse:
-    receipt = ReleaseReceipt.model_validate(payload["receipt"])
-    diff_text = str(payload.get("diff_text", ""))
-    return PlainTextResponse(export_adaption_jsonl(receipt, diff_text), media_type="application/x-ndjson")
+async def api_export_adaption(payload: _AdaptionExportReq) -> PlainTextResponse:
+    return PlainTextResponse(export_adaption_jsonl(payload.receipt, payload.diff_text), media_type="application/x-ndjson")
 
 
 @app.get("/api/export/github-actions-yaml")
@@ -184,6 +226,21 @@ async def api_export_gh_yaml() -> PlainTextResponse:
 
 if STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/styles.css")
+async def serve_styles() -> FileResponse:
+    return FileResponse(STATIC_DIR / "styles.css", media_type="text/css")
+
+
+@app.get("/app.js")
+async def serve_app_js() -> FileResponse:
+    return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript")
+
+
+@app.get("/edge_engine.js")
+async def serve_edge_js() -> FileResponse:
+    return FileResponse(STATIC_DIR / "edge_engine.js", media_type="application/javascript")
 
 
 @app.get("/")

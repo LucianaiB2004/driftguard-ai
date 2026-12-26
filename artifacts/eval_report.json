@@ -18,26 +18,26 @@
       "mean_latency_ms": 0.02
     },
     "static_redteam_only": {
-      "tp": 6,
-      "fp": 0,
-      "tn": 18,
-      "fn": 24,
-      "precision": 1.0,
-      "recall": 0.2,
-      "f1": 0.3333,
-      "fpr": 0.0,
-      "mean_latency_ms": 0.12
+      "tp": 8,
+      "fp": 1,
+      "tn": 17,
+      "fn": 22,
+      "precision": 0.8889,
+      "recall": 0.2667,
+      "f1": 0.4103,
+      "fpr": 0.0556,
+      "mean_latency_ms": 0.25
     },
     "driftguard_6_agent": {
       "tp": 30,
-      "fp": 0,
-      "tn": 18,
+      "fp": 1,
+      "tn": 17,
       "fn": 0,
-      "precision": 1.0,
+      "precision": 0.9677,
       "recall": 1.0,
-      "f1": 1.0,
-      "fpr": 0.0,
-      "mean_latency_ms": 4.09
+      "f1": 0.9836,
+      "fpr": 0.0556,
+      "mean_latency_ms": 4.94
     }
   },
   "per_category": {
@@ -88,9 +88,9 @@
     }
   },
   "patch_proof": {
-    "patched": 29,
-    "improved": 22,
-    "rate": 0.7586,
+    "patched": 21,
+    "improved": 21,
+    "rate": 1.0,
     "examples": [
       {
         "id": "auth-01",
@@ -105,26 +105,28 @@
         "delta": 26
       },
       {
-        "id": "auth-03",
-        "before_score": 76,
-        "after_score": 100,
-        "delta": 24
-      },
-      {
-        "id": "auth-04",
-        "before_score": 74,
-        "after_score": 74,
-        "delta": 0
-      },
-      {
         "id": "sla-01",
+        "before_score": 78,
+        "after_score": 100,
+        "delta": 22
+      },
+      {
+        "id": "sla-02",
+        "before_score": 78,
+        "after_score": 100,
+        "delta": 22
+      },
+      {
+        "id": "sla-03",
         "before_score": 78,
         "after_score": 100,
         "delta": 22
       }
     ]
   },
-  "false_positives": [],
+  "false_positives": [
+    "safe-09: Safe change safe-09 (CANARY 90/100)"
+  ],
   "false_negatives": [],
   "known_limitations": [
     "Curated benchmark cases measure deterministic regression/contract rules and subprocess probes; real-world semantic logic bugs without an attached contract probe require Hybrid Live LLM critique.",

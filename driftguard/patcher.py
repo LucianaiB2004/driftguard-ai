@@ -228,10 +228,10 @@ def generate_remediation_patch(request: GateRequest, findings: list[Finding]) ->
     # Case 2: Raw diff-only input -> rewrite added lines deterministically
     if not target_files and request.diff_text.strip():
         new_diff, fixed_ids = _rewrite_diff_added_lines_with_ids(request.diff_text, findings)
-        if new_diff != request.diff_text:
+        if fixed_ids and new_diff.rstrip("\n") != request.diff_text.rstrip("\n"):
             patched_diff_text = new_diff
             addressed_ids = fixed_ids
-            target_files = sorted(findings_by_file)
+            target_files = sorted({f.file_path for f in findings if f.id in fixed_ids}) or sorted(findings_by_file)
             patch_chunks.append(
                 "".join(
                     difflib.unified_diff(
@@ -244,7 +244,7 @@ def generate_remediation_patch(request: GateRequest, findings: list[Finding]) ->
                 )
             )
 
-    if not target_files:
+    if not target_files or not addressed_ids:
         return RemediationPatch(
             available=False,
             summary="Manual engineering review required for these findings (no safe auto-patch available).",
@@ -294,4 +294,8 @@ def _rewrite_diff_added_lines_with_ids(diff_text: str, findings: list[Finding]) 
         else:
             prev_was_except = bool(re.match(r"^\s*except\b.*:\s*$", raw[1:] if raw.startswith(" ") else ""))
             out_lines.append(raw)
-    return "\n".join(out_lines), list(dict.fromkeys(ids))
+    had_trailing_nl = diff_text.endswith("\n")
+    joined = "\n".join(out_lines)
+    if had_trailing_nl and not joined.endswith("\n"):
+        joined += "\n"
+    return joined, list(dict.fromkeys(ids))

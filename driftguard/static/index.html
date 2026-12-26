@@ -6,7 +6,7 @@
   <title>DriftGuard AI — Autonomous 6-Agent Release &amp; SLA Gate</title>
   <meta name="description" content="Verify pull requests, API contracts, SLA budgets, and migrations with 6 collaborating agents, isolated sandbox probes, adversarial review, and SHA-256 receipts." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%230b0f17'/%3E%3Cpath d='M14 4L22 8v5.8c0 5-3.3 8.8-8 10.2-4.7-1.4-8-5.2-8-10.2V8l8-4z' stroke='%23e8eef7' stroke-width='2'/%3E%3Cpath d='M10 14l2.7 2.7 5.3-5.7' stroke='%232dd4bf' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
@@ -24,6 +24,9 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" id="judgeTourBtn" class="btn btn-secondary btn-sm" title="Auto-run Auth Fail-Open, Patch Proof, and Safe Control in ~5 seconds">
+        Run Judge Tour
+      </button>
       <span id="engineBadge" class="badge badge-neutral" title="Active verification engine">
         <span class="dot"></span>
         <span id="engineBadgeText">Checking engine…</span>
@@ -252,10 +255,11 @@
   </dialog>
 
   <footer class="footer">
-    <span>DriftGuard AI v1.0.0 · Built from scratch for <strong>Zyrelyx Global AI Hackathon</strong></span>
+    <span>DriftGuard AI v1.1.0 · Built from scratch for <strong>Zyrelyx Global AI Hackathon</strong></span>
     <span class="muted">Deterministic checks always verify claims · MIT License</span>
   </footer>
 
-  <script src="/static/app.js"></script>
+  <script src="edge_engine.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

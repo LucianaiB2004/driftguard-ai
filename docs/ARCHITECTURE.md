@@ -16,10 +16,11 @@
 ```
 IntakeRouterAgent (1)
   └─> ImpactMapperAgent (2)
-        └─> SandboxVerifierAgent (5 - pre-pass so SLA/OpenAPI/SQL facts feed auditing)
-              └─> PromiseAuditorAgent (3)
-                    └─> RedTeamAgent (4 - deterministic + optional grounded LLM)
-                          └─> ReleaseArbiterAgent (6 - score, brief, patch, SHA-256)
+        └─> SandboxVerifierAgent (3 - pre-pass so SLA/OpenAPI/SQL facts feed auditing)
+              └─> PromiseAuditorAgent (4)
+                    └─> RedTeamAgent (5 - deterministic + optional grounded LLM)
+                          └─> ReleaseArbiterAgent (6 - score, brief, patch, tamper-evident SHA-256 digest)
+                                └─> Round-2 Auto-Verify (when deterministic patch applies; preserves unresolved LLM findings)
 ```
 
 Live progress emits Server-Sent Events (`agent_start`, `agent_done`, `receipt`) over `/api/gate/stream`.
@@ -40,8 +41,8 @@ Live progress emits Server-Sent Events (`agent_start`, `agent_done`, `receipt`) 
 - Session-only BYOK keys sent via `X-DG-LLM-Key` remain in request memory only and are redacted from any exception message (`safe_msg.replace(api_key, "[REDACTED]")`).
 - Secret scanner redacts matched tokens before populating `SandboxProbeResult.details` and `Finding.evidence_snippet`.
 
-## 5. Adaption Labs Continuous-Improvement Loop
+## 5. Adaption Labs Export Format
 
 `/api/export/adaption-jsonl` exports two lines per receipt:
-1. `adaption_dpo_preference_v1`: `prompt`, `chosen` (verified DriftGuard verdict + receipt SHA-256), `rejected` (unverified naive rubber-stamp).
-2. `adaption_sft_v1`: OpenAI/chat-formatted supervised fine-tuning record.
+1. `adaption_sft_verified_v1`: OpenAI/chat-formatted supervised fine-tuning record using the verified DriftGuard verdict + tamper-evident SHA-256 digest.
+2. `adaption_dpo_template_v1`: DPO preference template with `rejected: null` and `rejected_is_synthetic_baseline_placeholder: true`, to be populated with actual baseline LLM output (e.g., from `scripts/run_llm_eval.py`) before training.

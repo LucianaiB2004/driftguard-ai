@@ -414,12 +414,49 @@ def probe_sla_budget_math(
     )
 
 
+def _check_python_ast_safety(source: str, label: str) -> str | None:
+    """Reject unsafe imports and dynamic execution builtins before isolated subprocess execution."""
+    forbidden_roots = {
+        "os", "sys", "subprocess", "socket", "urllib", "requests", "httpx", "shutil",
+        "ctypes", "multiprocessing", "importlib", "builtins", "pathlib", "pickle",
+        "tempfile", "glob", "io", "signal", "pty", "resource", "webbrowser", "ftplib", "smtplib",
+    }
+    forbidden_calls = {"__import__", "open", "eval", "exec", "compile", "globals", "locals", "vars", "getattr", "setattr", "delattr"}
+    try:
+        tree = ast.parse(source, filename=label)
+    except SyntaxError as exc:
+        return f"SYNTAX:{label}:{exc.lineno}: {exc.msg}"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] in forbidden_roots:
+                    return f"IMPORT:{label}: blocked import '{alias.name}'"
+        elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in forbidden_roots:
+            return f"IMPORT:{label}: blocked import from '{node.module}'"
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in forbidden_calls:
+                return f"CALL:{label}: blocked builtin '{node.func.id}()'"
+            elif isinstance(node.func, ast.Attribute) and node.func.attr in ("__subclasses__", "__globals__", "__builtins__", "__import__", "system", "popen"):
+                return f"ATTR:{label}: blocked attribute '{node.func.attr}'"
+    return None
+
+
 def probe_python_contract_exec(
     head_files: list[FileSnapshot],
     contract_probe_py: str | None,
 ) -> SandboxProbeResult:
-    """Execute attached Python contract assertions in an isolated tempdir subprocess with strict timeout."""
+    """Execute attached Python contract assertions in an isolated tempdir subprocess with strict AST guards & timeout."""
     t0 = time.perf_counter()
+    if os.getenv("DRIFTGUARD_DISABLE_SUBPROCESS_PROBES", "").lower() in ("1", "true", "yes"):
+        return SandboxProbeResult(
+            probe_id="probe-contract-exec",
+            name="Isolated Contract Probe Exec",
+            kind="python_contract_exec",
+            status="skipped",
+            duration_ms=round((time.perf_counter() - t0) * 1000, 2),
+            summary="Subprocess Python probes disabled by host policy (DRIFTGUARD_DISABLE_SUBPROCESS_PROBES=1).",
+        )
     if not contract_probe_py or not contract_probe_py.strip():
         return SandboxProbeResult(
             probe_id="probe-contract-exec",
@@ -430,40 +467,32 @@ def probe_python_contract_exec(
             summary="No executable Python contract probe attached.",
         )
 
-    # Lightweight AST safety guard restricting dangerous os/network/subprocess primitives in user-supplied probe scripts
-    forbidden_roots = {"subprocess", "socket", "urllib", "requests", "httpx", "shutil", "ctypes", "multiprocessing"}
-    try:
-        tree = ast.parse(contract_probe_py)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.split(".")[0] in forbidden_roots:
-                        return SandboxProbeResult(
-                            probe_id="probe-contract-exec",
-                            name="Isolated Contract Probe Exec",
-                            kind="python_contract_exec",
-                            status="warn",
-                            duration_ms=round((time.perf_counter() - t0) * 1000, 2),
-                            summary=f"Blocked unsafe import '{alias.name}' in sandbox probe.",
-                        )
-            elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in forbidden_roots:
-                return SandboxProbeResult(
-                    probe_id="probe-contract-exec",
-                    name="Isolated Contract Probe Exec",
-                    kind="python_contract_exec",
-                    status="warn",
-                    duration_ms=round((time.perf_counter() - t0) * 1000, 2),
-                    summary=f"Blocked unsafe import from '{node.module}' in sandbox probe.",
-                )
-    except SyntaxError as exc:
+    # Guard BOTH the probe script AND every Python head file imported by the probe
+    violation = _check_python_ast_safety(contract_probe_py, "_driftguard_probe.py")
+    if violation:
+        status = "fail" if violation.startswith("SYNTAX:") else "warn"
+        msg = violation.split(":", 1)[1]
         return SandboxProbeResult(
             probe_id="probe-contract-exec",
             name="Isolated Contract Probe Exec",
             kind="python_contract_exec",
-            status="fail",
+            status=status,
             duration_ms=round((time.perf_counter() - t0) * 1000, 2),
-            summary=f"Contract probe syntax error at line {exc.lineno}: {exc.msg}",
+            summary=f"Blocked unsafe import/call in sandbox probe ({msg})." if status == "warn" else f"Contract probe syntax error ({msg}).",
         )
+    for hf in head_files:
+        if hf.path.endswith(".py"):
+            hv = _check_python_ast_safety(hf.content, hf.path)
+            if hv:
+                status = "fail" if hv.startswith("SYNTAX:") else "warn"
+                return SandboxProbeResult(
+                    probe_id="probe-contract-exec",
+                    name="Isolated Contract Probe Exec",
+                    kind="python_contract_exec",
+                    status=status,
+                    duration_ms=round((time.perf_counter() - t0) * 1000, 2),
+                    summary=f"Skipped subprocess exec due to unsafe/invalid target file ({hv.split(':', 1)[1]}).",
+                )
 
     with tempfile.TemporaryDirectory(prefix="driftguard_sbx_") as tmpdir:
         root = Path(tmpdir).resolve()
