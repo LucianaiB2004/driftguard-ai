@@ -115,9 +115,7 @@
       const buf = await global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
       return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
     }
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return (h >>> 0).toString(16).padStart(64, '0');
+    return 'unavailable_requires_https';
   }
 
   const INJECTION_RES = [
@@ -611,7 +609,8 @@
         });
       }
       const rewritten = rewriteDiff(req.diff_text || '', finalFindings);
-      if (!chunks.length && rewritten !== (req.diff_text || '')) {
+      const changedRewritten = rewritten.replace(/\n+$/, '') !== (req.diff_text || '').replace(/\n+$/, '');
+      if (!chunks.length && changedRewritten) {
         targets.push(...new Set(finalFindings.map((f) => f.file_path)));
         chunks.push(makeSimpleDiff('pr.diff', req.diff_text || '', rewritten));
       }
@@ -661,8 +660,8 @@
   }
 
   async function fetchPublicPr(prUrl) {
-    const m = String(prUrl || '').trim().match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/);
-    if (!m) throw new Error('Only public https://github.com/<owner>/<repo>/pull/<number> URLs are allowed.');
+    const m = String(prUrl || '').trim().match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)(?:\/.*)?$/);
+    if (!m || m[1] === '..' || m[2] === '..') throw new Error('Only public https://github.com/<owner>/<repo>/pull/<number> URLs are allowed.');
     const [, owner, repo, num] = m;
     const apiBase = `https://api.github.com/repos/${owner}/${repo}/pulls/${num}`;
     const [mr, dr] = await Promise.all([
@@ -704,8 +703,8 @@
   function exportAdaptionJsonl(r, diffText) {
     const p = `Evaluate release '${r.title}' against SLA p99=${r.profile.sla_p99_budget_ms}ms:\n\n${(diffText || '').slice(0, 3500)}`;
     const chosen = JSON.stringify({ decision: r.decision, score: r.confidence_score, findings: r.findings.map((f) => ({ rule: f.rule_id, sev: f.severity, title: f.title })) });
-    const rejected = JSON.stringify({ decision: r.decision === 'SHIP' ? 'HOLD' : 'SHIP', score: r.decision === 'SHIP' ? 20 : 96, findings: [] });
-    return JSON.stringify({ format: 'adaption_dpo_preference_v1', prompt: p, chosen, rejected }) + '\n' + JSON.stringify({ format: 'adaption_sft_v1', messages: [{ role: 'user', content: p }, { role: 'assistant', content: chosen }] });
+    const rejected = null;
+    return JSON.stringify({ format: 'adaption_sft_verified_v1', messages: [{ role: 'user', content: p }, { role: 'assistant', content: chosen }] }) + '\n' + JSON.stringify({ format: 'adaption_dpo_template_v1', prompt: p, chosen, rejected, rejected_is_synthetic_baseline_placeholder: true, note: 'Replace rejected with actual baseline LLM output before DPO fine-tuning.' });
   }
 
   const GHA_YAML = `name: DriftGuard AI Release Gate\non:\n  pull_request:\n    types: [opened, synchronize, reopened]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"\n      - run: pip install -r requirements.txt\n      - run: git diff origin/\${{ github.base_ref }}...HEAD > pr.diff\n      - run: python -m driftguard gate pr.diff --format sarif -o driftguard.sarif --fail-on hold\n`;

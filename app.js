@@ -167,19 +167,22 @@ function updateEngineBadge() {
 
 /* ==================== Dual-Runtime Bootstrap ==================== */
 async function bootstrap() {
-  try {
-    const hRes = await fetch('/api/health', { cache: 'no-store' });
-    if (hRes.ok && (hRes.headers.get('content-type') || '').includes('application/json')) {
-      state.health = await hRes.json();
-      state.edgeMode = false;
-      const sRes = await fetch('/api/scenarios');
-      state.scenarios = await sRes.json();
-      renderScenarios();
-      updateEngineBadge();
-      await loadBenchmarks();
-      return;
-    }
-  } catch (_) { /* Fallback to GitHub Pages Edge bundle */ }
+  const isKnownStaticHost = location.hostname.endsWith('.github.io') || location.protocol === 'file:';
+  if (!isKnownStaticHost) {
+    try {
+      const hRes = await fetch('/api/health', { cache: 'no-store' });
+      if (hRes.ok && (hRes.headers.get('content-type') || '').includes('application/json')) {
+        state.health = await hRes.json();
+        state.edgeMode = false;
+        const sRes = await fetch('/api/scenarios');
+        state.scenarios = await sRes.json();
+        renderScenarios();
+        updateEngineBadge();
+        await loadBenchmarks();
+        return;
+      }
+    } catch (_) { /* Fallback to GitHub Pages Edge bundle */ }
+  }
 
   // GitHub Pages static edge mode
   state.edgeMode = true;
@@ -561,6 +564,11 @@ function renderTrace(r) {
     </div>`;
 }
 
+function safeHttpsUrl(url) {
+  const s = String(url || '').trim();
+  return /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+/.test(s) ? s : '#';
+}
+
 /* ==================== Render Benchmarks + Live LLM + Real PRs + ROI Calculator ==================== */
 async function loadBenchmarks() {
   try {
@@ -580,7 +588,7 @@ function renderBenchmarksData(data) {
   const variants = Object.entries(data.variants || {});
   const barRows = variants.map(([name, m]) => {
     const col = name.includes('driftguard') ? '#2dd4bf' : (name.includes('static') ? '#818cf8' : '#64748b');
-    return `<div class="wf-row" style="grid-template-columns:190px minmax(120px,1fr) 160px;"><div class="mono small"><strong>${esc(name)}</strong></div><div class="wf-track" style="height:14px;"><div class="wf-bar" style="width:${(m.f1 * 100).toFixed(1)}%;background:${col};"></div></div><div class="mono small" style="text-align:right;">F1 ${(m.f1 * 100).toFixed(1)}% · FPR ${(m.fpr * 100).toFixed(1)}%</div></div>`;
+    return `<div class="wf-row ablation-row"><div class="mono small"><strong>${esc(name)}</strong></div><div class="wf-track" style="height:14px;"><div class="wf-bar" style="width:${(m.f1 * 100).toFixed(1)}%;background:${col};"></div></div><div class="mono small" style="text-align:right;">F1 ${(m.f1 * 100).toFixed(1)}% · FPR ${(m.fpr * 100).toFixed(1)}%</div></div>`;
   }).join('');
 
   const catRows = Object.entries(data.per_category || {}).map(([cat, c]) => `<tr><td class="mono">${esc(cat)}</td><td>${c.passed} / ${c.total}</td><td><span class="badge ${c.recall >= 0.9 ? 'badge-ok' : 'badge-warn'}">${(c.recall * 100).toFixed(1)}%</span></td></tr>`).join('');
@@ -600,10 +608,10 @@ function renderBenchmarksData(data) {
     </tr>`).join('');
     llmHtml = `
       <div class="card mt-md">
-        <div class="card-head">
-          <div><h3>Head-to-Head Live LLM Benchmark (${esc(la.model)})</h3><p class="muted small" style="margin:0;">Real inference on ${la.total_cases} unseen hard cases (prompt injection, subtle semantic tenant/TOCTOU bugs, SLA, IDOR, benign controls) · Citations: <strong>${la.citation_verifier_totals.verified}/${la.citation_verifier_totals.total_claims} verified</strong>, <strong>${la.citation_verifier_totals.stripped_ungrounded} hallucinated stripped</strong>.</p></div>
-          <span class="badge badge-llm">Live ${esc(la.provider)}</span>
-        </div>
+      <div class="card-head">
+        <div><h3>Head-to-Head Live LLM Pilot (${esc(la.model)})</h3><p class="muted small" style="margin:0;">Single-run pilot on ${la.total_cases} cases (no spoiler comments; prompt injection, subtle logic bugs, SLA, IDOR, safe controls) · Citations: <strong>${la.citation_verifier_totals.verified}/${la.citation_verifier_totals.total_claims} verbatim verified</strong>, <strong>${la.citation_verifier_totals.stripped_ungrounded} non-verbatim rejected</strong>.</p></div>
+        <span class="badge badge-llm">Live ${esc(la.provider)}</span>
+      </div>
         <div class="table-wrap mb-sm"><table><thead><tr><th>System</th><th>Prec</th><th>Recall</th><th>F1</th><th>FP / FN</th><th>Tokens</th></tr></thead><tbody>${lv.map(([n, m]) => `<tr><td class="mono"><strong>${esc(n)}</strong></td><td class="mono">${(m.precision * 100).toFixed(1)}%</td><td class="mono">${(m.recall * 100).toFixed(1)}%</td><td class="mono"><strong>${(m.f1 * 100).toFixed(1)}%</strong></td><td class="mono">${m.fp} / ${m.fn}</td><td class="mono">${m.total_tokens ?? '0'}</td></tr>`).join('')}</tbody></table></div>
         <div class="table-wrap"><table><thead><tr><th>Case</th><th>Type</th><th>Naive LLM</th><th>Det Only</th><th>Hybrid 6-Agent</th><th>Citations</th></tr></thead><tbody>${lRows}</tbody></table></div>
       </div>`;
@@ -614,7 +622,7 @@ function renderBenchmarksData(data) {
   if (data.real_pr_audit?.prs?.length) {
     const rp = data.real_pr_audit;
     const pRows = rp.prs.map((p) => `<tr>
-      <td><a href="${esc(p.pr_url)}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:none;" class="mono small">${esc(p.title)}</a></td>
+      <td><a href="${esc(safeHttpsUrl(p.pr_url))}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:none;" class="mono small">${esc(p.title)}</a></td>
       <td class="mono small">+${p.additions}/-${p.deletions}</td>
       <td><span class="badge ${p.decision === 'SHIP' ? 'badge-ok' : 'badge-warn'}">${esc(p.decision)} ${p.score}</span></td>
       <td class="mono small">${p.duration_ms.toFixed(1)} ms</td>
@@ -650,7 +658,7 @@ function renderBenchmarksData(data) {
     </div>
     <div class="card mt-md">
       <div class="card-head"><h3>Interactive Enterprise ROI Estimator</h3><span class="badge badge-neutral">Editable estimate model</span></div>
-      <div class="form-row-2" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+      <div class="roi-grid">
         <label class="field"><span>Merged PRs / Week</span><input type="number" id="roiPrs" value="80" min="1" max="5000" /></label>
         <label class="field"><span>Avg Incident Cost ($/hr)</span><input type="number" id="roiCostHr" value="12500" min="100" max="500000" /></label>
         <label class="field"><span>Prevented Outage Hrs / Yr (est.)</span><input type="number" id="roiHrs" value="14" min="1" max="500" /></label>
